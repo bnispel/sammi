@@ -6,13 +6,17 @@
   --lighttext: #828287;
   --font-body: 'Sophia Pro', 'Open Sans', arial, sans-serif;
 }
+* {
+    box-sizing: border-box;
+}
 body {
     background: var(--bg) url(background.jpg) no-repeat center center;
     background-size: cover;
     color: var(--text);
     font-family: var(--font-body);
     min-height: 100vh;
-    padding: 2em;
+    padding: 2em 2em 150px;
+    box-sizing: border-box;
 }
 
 
@@ -61,7 +65,7 @@ body {
 }
 #buttons {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr ;
     -ms-flex-align: center;
     justify-content: center;
     gap: .75em;
@@ -83,6 +87,16 @@ body {
     background: #0587c0;
     transform: scale(1.2);
 }
+@media screen and (min-width:600px) {
+    #buttons {
+        grid-template-columns: 1fr 1fr 1fr;
+    }
+}
+@media screen and (min-width:700px) {
+    #buttons {
+        grid-template-columns: 1fr 1fr 1fr 1fr;
+    }
+}
 /* ::: feedback ::: */
 #feedback {
     text-align: center;
@@ -91,13 +105,16 @@ body {
 }
 
 /* ::: Controls ::: */
+
 #controls {
     display: flex;
     justify-content: space-between;
     gap: .75em;
     position: fixed;
     bottom: 2em;
-    width: 100vw;
+    left: 0;
+    width: 100%;
+    padding: 0 30px;
 }
 #controls button {
     padding: .5em 1em;
@@ -111,4 +128,7 @@ body {
 }
 #controls button:hover {
     background: rgba(255, 255, 255, .5);
+}
+#controls #next-btn {
+    background: rgba(255, 255, 255, 1);
 }
