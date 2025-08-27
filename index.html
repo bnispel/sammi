@@ -3,11 +3,248 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Who Said it</title>
+  <title>Quote Guesser</title>
   <link href="https://cdn.jsdelivr.net/npm/normalize.css@8.0.1/normalize.min.css" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <style>
+    @keyframes jiggle { 0%{transform:translateX(0)} 25%{transform:translateX(-5px)} 50%{transform:translateX(5px)} 75%{transform:translateX(-5px)} 100%{transform:translateX(0)} }
+    .wrong{ animation:jiggle 0.35s ease; }
+    .disabled{ opacity:.4; cursor:not-allowed; }
+    .hidden{ display:none; }
+    .confetti-canvas{ position:fixed; inset:0; pointer-events:none; z-index:9999; }
+  </style>
 </head>
 <body>
+  <!-- Quote Card -->
+  <section id="quote-card" aria-live="polite" aria-atomic="true">
+    <div id="quote-meta">
+      <span id="quote-author">?????</span>
+      <span id="quote-date" title="Date of quote"><em>Date</em></span>
+    </div>
+    <blockquote id="quote-text">“Your quote will appear here.”</blockquote>
+    <div id="fb-footer">
+      <span class="action">Like</span>
+      <span class="action">Comment</span>
+    </div>
+  </section>
 
+  <!-- Options -->
+  <section id="options">
+    <p class="sr-only" id="options-label">Choose who said the quote?</p>
+      <div id="buttons" role="group" aria-labelledby="options-label"></div>
+  </section>
+
+  <!-- Feedback -->
+  <section id="feedback" aria-live="polite"></section>
+
+  <!-- Controls -->
+  <section id="controls">
+    <button id="reveal-btn" type="button" title="Show the correct answer">Reveal</button>
+    <button id="next-btn" type="button" class="hidden">Next quote</button>
+  </section>
+
+  <script src="quotes.js"></script>
+  <script>
+    const NAMES = [
+      "Sammi",
+      "Tracy",
+      "Becca",
+      "Ashleigh",
+      "Amanda",
+      "Sarah",
+      "Katelyn",
+      "Colton",
+    ];
+
+    const quoteCardEl = document.getElementById('quote-card');
+    const quoteTextEl = document.getElementById('quote-text');
+    const quoteDateEl = document.getElementById('quote-date');
+    const buttonsContainer = document.getElementById('buttons');
+    const feedbackEl = document.getElementById('feedback');
+    const nextBtn = document.getElementById('next-btn');
+    const revealBtn = document.getElementById('reveal-btn');
+
+    let currentQuote = null;
+    let usedIndices = new Set();
+    let finished = false;
+
+    // BIG + obvious confetti — overrides any earlier definition if both exist
+function launchConfetti(durationMs = 2200, particleCount = 420) {
+  // Remove any previous confetti canvas
+  document.querySelectorAll('.confetti-canvas').forEach(c => c.remove());
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'confetti-canvas'; // you already have CSS for this
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { console.warn('No 2D context for confetti'); return; }
+
+  const dpr = Math.max(window.devicePixelRatio || 1, 1);
+  function resize() {
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // draw in CSS pixels
+  }
+  resize();
+  window.addEventListener('resize', resize, { passive: true });
+  document.body.appendChild(canvas);
+
+  const colors = ['#FFC700','#FF3D00','#2E7CF6','#00C853','#AA00FF','#FF6D00','#00B8D9','#F50057'];
+  const g = 0.6;      // stronger gravity (faster fall)
+  const drag = 0.995; // slight air resistance for nicer motion
+
+  // Seed around top-center with wide spread
+  const cx = window.innerWidth / 2;
+  const spreadX = window.innerWidth * 0.9;
+  const particles = Array.from({ length: particleCount }, () => ({
+    x: cx + (Math.random() - 0.5) * spreadX,
+    y: -Math.random() * window.innerHeight * 0.25,
+    vx: (Math.random() - 0.5) * 16,   // faster sideways
+    vy: Math.random() * 4,            // initial downward
+    size: 4 + Math.random() * 10,      // bigger pieces
+    rot: Math.random() * Math.PI,
+    vr: (Math.random() - 0.5) * 0.25, // spin
+    color: colors[Math.floor(Math.random() * colors.length)],
+    shape: Math.random() < 0.5 ? 'rect' : 'circle',
+    life: 1
+  }));
+
+  const start = performance.now();
+  function frame(now) {
+    const t = now - start;
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    particles.forEach(p => {
+      // physics
+      p.vx *= drag; 
+      p.vy = p.vy * drag + g / 60;
+      p.x += p.vx; 
+      p.y += p.vy; 
+      p.rot += p.vr;
+
+      // wrap X so pieces keep flying
+      if (p.x < -40) p.x = window.innerWidth + 40;
+      if (p.x > window.innerWidth + 40) p.x = -40;
+
+      // fade out near end
+      p.life = Math.max(0, 1 - t / durationMs);
+
+      // draw
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      if (p.shape === 'rect') {
+        ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size/2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    if (t < durationMs) requestAnimationFrame(frame); else cleanup();
+  }
+  function cleanup(){ window.removeEventListener('resize', resize); canvas.remove(); }
+  requestAnimationFrame(frame);
+}
+
+
+    function pickNextQuote() {
+      if (finished) return; // do nothing if game over
+      // Hide the Next button until a correct guess
+      nextBtn.classList.add('hidden');
+
+      quoteCardEl.classList.add('fade-out');
+      setTimeout(() => {
+        feedbackEl.textContent = '';
+        buttonsContainer.innerHTML = '';
+
+        if (usedIndices.size === QUOTES.length) {
+          quoteTextEl.textContent = 'The End';
+          quoteDateEl.innerHTML = '';
+          buttonsContainer.innerHTML = '';
+          quoteCardEl.classList.remove('fade-out');
+          finished = true;
+          return;
+        }
+
+        const unused = [];
+        for (let i = 0; i < QUOTES.length; i++) if (!usedIndices.has(i)) unused.push(i);
+        if (unused.length === 0) return;
+        const idx = unused[Math.floor(Math.random() * unused.length)];
+        usedIndices.add(idx);
+
+        currentQuote = QUOTES[idx];
+
+        quoteTextEl.textContent = `${currentQuote.text}`;
+        quoteDateEl.innerHTML = `<em>${currentQuote.date || ''}</em>`;
+
+        renderOptions();
+
+        quoteCardEl.classList.remove('fade-out');
+      }, 600);
+    }
+
+    function renderOptions() {
+      const names = [...NAMES].sort();
+      names.forEach(name => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = name;
+        btn.addEventListener('click', () => handleGuess(name, btn));
+        buttonsContainer.appendChild(btn);
+      });
+    }
+
+    function handleGuess(name, btn) {
+      if (!currentQuote) return;
+      const correct = name === currentQuote.author;
+      if (correct) {
+        feedbackEl.textContent = 'Correct!';
+        nextBtn.classList.remove('hidden');
+        launchConfetti();
+        buttonsContainer.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.add('disabled'); });
+      } else {
+        feedbackEl.textContent = 'Try again!';
+        btn.classList.add('wrong','disabled');
+        btn.disabled = true;
+        btn.addEventListener('animationend', ()=>btn.classList.remove('wrong'), {once:true});
+      }
+    }
+
+    function revealAnswer() {
+      if (!currentQuote) return;
+      feedbackEl.textContent = `Answer: ${currentQuote.author} (${currentQuote.date}).`;
+      buttonsContainer.querySelectorAll('button').forEach(b => b.disabled = true);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (finished) return;
+      const key = e.key.toLowerCase();
+      if (key === 'n') pickNextQuote();
+      if (key === 'r') revealAnswer();
+      const num = parseInt(key, 10);
+      if (num >= 1 && num <= 8) {
+        const btn = buttonsContainer.querySelectorAll('button')[num - 1];
+        if (btn && !btn.disabled) btn.click();
+      }
+    });
+
+    nextBtn.addEventListener('click', pickNextQuote);
+    revealBtn.addEventListener('click', revealAnswer);
+
+    if (NAMES.length !== 8) console.warn('Game expects exactly 8 names.');
+    if (QUOTES.length === 0) {
+      quoteTextEl.textContent = 'Add some quotes to begin!';
+      quoteDateEl.innerHTML = '';
+      buttonsContainer.innerHTML = '';
+    } else {
+      pickNextQuote();
+    }
+  </script>
 </body>
 </html>
